@@ -1,0 +1,80 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Helper: authenticated user
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Helper: admin role from users collection
+    function isAdmin() {
+      return isAuthenticated() &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    // Users collection (profile + role)
+    match /users/{userId} {
+      allow create: if isAuthenticated() &&
+                      request.auth.uid == userId &&
+                      request.resource.data.role == 'user' &&
+                      request.resource.data.email == request.auth.token.email;
+
+      allow get, list: if isAdmin() || (isAuthenticated() && request.auth.uid == userId);
+
+      allow update: if isAdmin() ||
+                      (isAuthenticated() &&
+                       request.auth.uid == userId &&
+                       !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role']));
+
+      allow delete: if false;
+    }
+
+    // Scholarships collection
+    match /scholarships/{scholarshipId} {
+      // Public can read only approved + active scholarships
+      allow get: if resource.data.status == 'active' && 
+                    resource.data.moderationStatus == 'approved';
+      
+      allow list: if resource.data.status == 'active' && 
+                     resource.data.moderationStatus == 'approved';
+
+      // Admin can read any scholarship document/query
+      allow get, list: if isAdmin();
+
+      // Allow anyone to submit a new scholarship (goes to pending)
+      // Validates that the submission has correct initial state
+      allow create: if request.resource.data.moderationStatus == 'pending' &&
+                       request.resource.data.status == 'inactive' &&
+                       request.resource.data.isUserSubmitted == true;
+      
+      // Allow authenticated imports from admin UI
+      // (records already approved and not user-submitted)
+      allow create: if isAdmin() &&
+                       request.resource.data.moderationStatus == 'approved' &&
+                       request.resource.data.status == 'active' &&
+                       request.resource.data.isUserSubmitted == false;
+
+      // Only authenticated users can update (approve/reject)
+      // This protects the moderation actions
+      allow update: if isAdmin() &&
+                       (request.resource.data.diff(resource.data).affectedKeys()
+                        .hasOnly(['moderationStatus', 'status', 'updatedAt']));
+      
+      // No direct deletes allowed
+      allow delete: if false;
+    }
+
+    // User feedback on scholarship content
+    match /scholarship_feedback/{feedbackId} {
+      allow create: if isAuthenticated() &&
+                      request.resource.data.reporterUid == request.auth.uid &&
+                      request.resource.data.reporterEmail == request.auth.token.email &&
+                      request.resource.data.status == 'pending';
+
+      allow get, list: if isAdmin() ||
+                          (isAuthenticated() && resource.data.reporterUid == request.auth.uid);
+
+      allow update, delete: if isAdmin();
+    }
+  }
+}
