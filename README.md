@@ -58,3 +58,14 @@ npm run seed
 - Guida contributi: `CONTRIBUTING.md`
 - Codice di condotta: `CODE_OF_CONDUCT.md`
 - Security policy: `SECURITY.md`
+
+## CI/CD GitHub Actions
+- PR verso `main`: esegue CI (`typecheck + build`) e deploy preview Vercel.
+- Push su `main` (tipicamente merge PR): deploy produzione su Firebase + Vercel.
+
+### Secrets richiesti su GitHub
+- `FIREBASE_PROJECT_ID` (es. `borse-studio-app`)
+- `FIREBASE_TOKEN` (da `firebase login:ci`)
+- `VERCEL_TOKEN`
+- `VERCEL_ORG_ID`
+- `VERCEL_PROJECT_ID`
